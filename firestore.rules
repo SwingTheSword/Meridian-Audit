@@ -1,0 +1,569 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email == 'JTCeb36@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStripeSessionId(id) {
+      return id is string &&
+        id.size() >= 24 &&
+        id.size() <= 160 &&
+        id.matches('^cs_(test|live)_[a-zA-Z0-9_]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'plan',
+          'creditBalance',
+          'canExportPdf',
+          'canInviteTeam',
+          'hasWhiteLabel',
+          'totalAuditsRun',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'plan',
+          'creditBalance',
+          'stripeCustomerId',
+          'subscriptionId',
+          'lastStripeSessionId',
+          'canExportPdf',
+          'canInviteTeam',
+          'hasWhiteLabel',
+          'whiteLabelBrandName',
+          'totalAuditsRun',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        isValidString(data.email, 3, 254) &&
+        isValidString(data.displayName, 1, 120) &&
+        data.plan in ['FREE', 'PRO', 'BUSINESS'] &&
+        data.creditBalance is int &&
+        data.creditBalance >= 0 &&
+        data.creditBalance <= 100000 &&
+        isValidOptionalString(data, 'stripeCustomerId', 128) &&
+        isValidOptionalString(data, 'subscriptionId', 128) &&
+        isValidOptionalString(data, 'lastStripeSessionId', 160) &&
+        data.canExportPdf is bool &&
+        data.canInviteTeam is bool &&
+        data.hasWhiteLabel is bool &&
+        isValidOptionalString(data, 'whiteLabelBrandName', 100) &&
+        data.totalAuditsRun is int &&
+        data.totalAuditsRun >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCreditLedgerEntry(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'type',
+          'creditsDelta',
+          'amountCents',
+          'description',
+          'auditType',
+          'referenceId',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'type',
+          'creditsDelta',
+          'amountCents',
+          'description',
+          'auditType',
+          'referenceId',
+          'createdAt'
+        ]) &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.type in [
+          'SIGNUP_BONUS',
+          'AUDIT_DEBIT',
+          'CREDIT_PURCHASE',
+          'SUBSCRIPTION_GRANT',
+          'WALLET_DEPOSIT_APPROVED',
+          'ADMIN_ADJUSTMENT'
+        ] &&
+        data.creditsDelta is int &&
+        data.creditsDelta >= -100 &&
+        data.creditsDelta <= 10000 &&
+        data.amountCents is int &&
+        data.amountCents >= 0 &&
+        data.amountCents <= 100000000 &&
+        isValidString(data.description, 1, 240) &&
+        data.auditType in ['BASIC', 'DEEP', 'NONE'] &&
+        isValidString(data.referenceId, 0, 160) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSavedAuditRecord(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'dealName',
+          'auditType',
+          'creditsCharged',
+          'documentCount',
+          'redFlagCount',
+          'executiveVerdict',
+          'totalQuantifiedExposure',
+          'report',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'dealName',
+          'auditType',
+          'creditsCharged',
+          'documentCount',
+          'redFlagCount',
+          'executiveVerdict',
+          'totalQuantifiedExposure',
+          'report',
+          'createdAt'
+        ]) &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        isValidString(data.dealName, 1, 160) &&
+        data.auditType in ['BASIC', 'DEEP'] &&
+        data.creditsCharged is int &&
+        data.creditsCharged >= 0 &&
+        data.creditsCharged <= 2 &&
+        data.documentCount is int &&
+        data.documentCount >= 1 &&
+        data.documentCount <= 25 &&
+        data.redFlagCount is int &&
+        data.redFlagCount >= 0 &&
+        data.redFlagCount <= 500 &&
+        isValidString(data.executiveVerdict, 1, 120) &&
+        isValidString(data.totalQuantifiedExposure, 0, 240) &&
+        data.report is map &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMerchantWalletConfig(data) {
+      return data.keys().hasAll([
+          'ownerEmail',
+          'businessName',
+          'payoutMethodLabel',
+          'cryptoWalletAddress',
+          'cryptoNetwork',
+          'paymentLinkUrl',
+          'payoutInstructions',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerEmail',
+          'businessName',
+          'payoutMethodLabel',
+          'cryptoWalletAddress',
+          'cryptoNetwork',
+          'paymentLinkUrl',
+          'payoutInstructions',
+          'updatedAt'
+        ]) &&
+        isValidString(data.ownerEmail, 3, 254) &&
+        isValidString(data.businessName, 1, 120) &&
+        isValidString(data.payoutMethodLabel, 1, 120) &&
+        isValidString(data.cryptoWalletAddress, 0, 128) &&
+        isValidString(data.cryptoNetwork, 0, 64) &&
+        isValidString(data.paymentLinkUrl, 0, 256) &&
+        data.paymentLinkUrl.matches('^($|https://.+)') &&
+        isValidString(data.payoutInstructions, 0, 500) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDepositRequest(data) {
+      return data.keys().hasAll([
+          'userId',
+          'userEmail',
+          'sku',
+          'itemLabel',
+          'amountCents',
+          'creditsRequested',
+          'targetPlan',
+          'grantsWhiteLabel',
+          'paymentReference',
+          'senderNote',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'userEmail',
+          'sku',
+          'itemLabel',
+          'amountCents',
+          'creditsRequested',
+          'targetPlan',
+          'grantsWhiteLabel',
+          'paymentReference',
+          'senderNote',
+          'status',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isValidString(data.userEmail, 3, 254) &&
+        isValidString(data.sku, 1, 64) &&
+        isValidString(data.itemLabel, 1, 120) &&
+        data.amountCents is int &&
+        data.amountCents > 0 &&
+        data.amountCents <= 10000000 &&
+        data.creditsRequested is int &&
+        data.creditsRequested >= 0 &&
+        data.creditsRequested <= 500 &&
+        data.targetPlan in ['NONE', 'PRO', 'BUSINESS'] &&
+        data.grantsWhiteLabel is bool &&
+        isValidString(data.paymentReference, 3, 200) &&
+        isValidString(data.senderNote, 0, 300) &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        isValidOptionalString(data, 'reviewedBy', 254) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMerchantLedgerEntry(data) {
+      return data.keys().hasAll([
+          'direction',
+          'source',
+          'amountCents',
+          'currency',
+          'sku',
+          'description',
+          'payerUid',
+          'payerEmail',
+          'referenceId',
+          'destination',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'direction',
+          'source',
+          'amountCents',
+          'currency',
+          'sku',
+          'description',
+          'payerUid',
+          'payerEmail',
+          'referenceId',
+          'destination',
+          'createdAt'
+        ]) &&
+        data.direction in ['INCOMING', 'PAYOUT'] &&
+        data.source in ['STRIPE_CHECKOUT', 'DIRECT_WALLET', 'BANK_PAYOUT', 'CRYPTO_WITHDRAWAL'] &&
+        data.amountCents is int &&
+        data.amountCents > 0 &&
+        data.amountCents <= 100000000 &&
+        data.currency == 'USD' &&
+        isValidString(data.sku, 1, 64) &&
+        isValidString(data.description, 1, 240) &&
+        isValidString(data.payerUid, 1, 128) &&
+        isValidString(data.payerEmail, 3, 254) &&
+        isValidString(data.referenceId, 1, 160) &&
+        isValidString(data.destination, 0, 160) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPaymentReceipt(data, receiptId) {
+      return data.keys().hasAll([
+          'userId',
+          'stripeSessionId',
+          'sku',
+          'amountCents',
+          'creditsGranted',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'stripeSessionId',
+          'sku',
+          'amountCents',
+          'creditsGranted',
+          'createdAt'
+        ]) &&
+        isValidId(data.userId) &&
+        isValidStripeSessionId(data.stripeSessionId) &&
+        data.stripeSessionId == receiptId &&
+        isValidString(data.sku, 1, 64) &&
+        data.amountCents is int &&
+        data.amountCents > 0 &&
+        data.amountCents <= 10000000 &&
+        data.creditsGranted is int &&
+        data.creditsGranted >= 0 &&
+        data.creditsGranted <= 20 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User Accounts & Entitlements (Strict PII isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().email == request.auth.token.email &&
+        incoming().plan == 'FREE' &&
+        incoming().creditBalance == 3 &&
+        incoming().canExportPdf == false &&
+        incoming().canInviteTeam == false &&
+        incoming().hasWhiteLabel == false &&
+        incoming().totalAuditsRun == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Platform Admin (deposit approval, manual grant, support)
+          isAdmin() ||
+          // Tier 2 Action A: Atomic Audit Debit (1 credit Basic, 2 credits Deep, or 0 for Business)
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['creditBalance', 'totalAuditsRun', 'updatedAt']) &&
+            incoming().totalAuditsRun == existing().totalAuditsRun + 1 && (
+              (existing().plan == 'BUSINESS' && incoming().creditBalance == existing().creditBalance) ||
+              (incoming().creditBalance == existing().creditBalance - 1) ||
+              (incoming().creditBalance == existing().creditBalance - 2)
+            )
+          ) ||
+          // Tier 2 Action B: Profile & White-Label Brand Name Update
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'whiteLabelBrandName', 'updatedAt'])
+          ) ||
+          // Tier 2 Action C: Verified Stripe Checkout Fulfillment (Atomic with PaymentReceipt creation, bounded credit delta)
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'plan',
+              'creditBalance',
+              'stripeCustomerId',
+              'subscriptionId',
+              'lastStripeSessionId',
+              'canExportPdf',
+              'canInviteTeam',
+              'hasWhiteLabel',
+              'updatedAt'
+            ]) &&
+            incoming().creditBalance >= existing().creditBalance &&
+            incoming().creditBalance <= existing().creditBalance + 20 &&
+            ('lastStripeSessionId' in incoming()) &&
+            isValidStripeSessionId(incoming().lastStripeSessionId) &&
+            existsAfter(/databases/$(database)/documents/paymentReceipts/$(incoming().lastStripeSessionId))
+          )
+        );
+
+      allow delete: if false;
+
+      // 1a. User Credit Ledger (Master Gate via parent user existence)
+      match /ledger/{entryId} {
+        allow get: if isValidId(userId) &&
+          isValidId(entryId) &&
+          (isOwner(userId) || isAdmin()) &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isValidId(userId) &&
+          (isOwner(userId) || isAdmin()) &&
+          resource.data.userId == userId;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(entryId) &&
+          isValidCreditLedgerEntry(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          existsAfter(/databases/$(database)/documents/users/$(userId)) && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().type in ['SIGNUP_BONUS', 'AUDIT_DEBIT', 'CREDIT_PURCHASE', 'SUBSCRIPTION_GRANT']
+            )
+          );
+
+        allow update, delete: if false;
+      }
+
+      // 1b. User Persisted Audit History (Master Gate via parent user existence)
+      match /audits/{auditId} {
+        allow get: if isValidId(userId) &&
+          isValidId(auditId) &&
+          (isOwner(userId) || isAdmin()) &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isValidId(userId) &&
+          (isOwner(userId) || isAdmin()) &&
+          resource.data.userId == userId;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(auditId) &&
+          isOwner(userId) &&
+          isValidSavedAuditRecord(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(auditId) &&
+          (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // 2. Receiving Wallet Public Configuration (Admin write-only, signed-in read for checkout instructions)
+    match /walletConfig/{configId} {
+      allow get: if isSignedIn() && configId == 'merchant';
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+        configId == 'merchant' &&
+        isValidMerchantWalletConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        configId == 'merchant' &&
+        isValidMerchantWalletConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // 3. Direct Wallet Payment Submissions (Users submit PENDING proof; Admin approves/rejects)
+    match /depositRequests/{requestId} {
+      allow get: if isValidId(requestId) &&
+        isSignedIn() &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidDepositRequest(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().userEmail == request.auth.token.email &&
+        incoming().status == 'PENDING' &&
+        !('reviewedBy' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+
+      allow update: if isAdmin() &&
+        isValidId(requestId) &&
+        isValidDepositRequest(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().userEmail == existing().userEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    // 4. Owner Receiving Wallet Ledger (Strict Admin Read; Admin or Verified Stripe Checkout Incoming Create)
+    match /merchantLedger/{entryId} {
+      allow get: if isAdmin() && isValidId(entryId);
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(entryId) &&
+        isValidMerchantLedgerEntry(incoming()) &&
+        incoming().createdAt == request.time && (
+          isAdmin() ||
+          (
+            incoming().direction == 'INCOMING' &&
+            incoming().source == 'STRIPE_CHECKOUT' &&
+            incoming().payerUid == request.auth.uid &&
+            incoming().payerEmail == request.auth.token.email &&
+            isValidStripeSessionId(incoming().referenceId) &&
+            existsAfter(/databases/$(database)/documents/paymentReceipts/$(incoming().referenceId))
+          )
+        );
+
+      allow update, delete: if isAdmin() && isValidId(entryId);
+    }
+
+    // 5. Stripe Checkout Session Idempotency Receipts (Immutable)
+    match /paymentReceipts/{receiptId} {
+      allow get: if isSignedIn() &&
+        isValidStripeSessionId(receiptId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidStripeSessionId(receiptId) &&
+        isValidPaymentReceipt(incoming(), receiptId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,249 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user profile, subscription plan, audit credit wallet balance, and feature entitlements.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "plan": { "type": "string", "enum": ["FREE", "PRO", "BUSINESS"] },
+        "creditBalance": { "type": "integer" },
+        "stripeCustomerId": { "type": "string", "maxLength": 128 },
+        "subscriptionId": { "type": "string", "maxLength": 128 },
+        "lastStripeSessionId": { "type": "string", "maxLength": 160 },
+        "canExportPdf": { "type": "boolean" },
+        "canInviteTeam": { "type": "boolean" },
+        "hasWhiteLabel": { "type": "boolean" },
+        "whiteLabelBrandName": { "type": "string", "maxLength": 100 },
+        "totalAuditsRun": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "plan",
+        "creditBalance",
+        "canExportPdf",
+        "canInviteTeam",
+        "hasWhiteLabel",
+        "totalAuditsRun",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CreditLedgerEntry": {
+      "title": "CreditLedgerEntry",
+      "description": "Append-only ledger record of user credit grants, purchases, and pay-per-use audit deductions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": {
+          "type": "string",
+          "enum": [
+            "SIGNUP_BONUS",
+            "AUDIT_DEBIT",
+            "CREDIT_PURCHASE",
+            "SUBSCRIPTION_GRANT",
+            "WALLET_DEPOSIT_APPROVED",
+            "ADMIN_ADJUSTMENT"
+          ]
+        },
+        "creditsDelta": { "type": "integer" },
+        "amountCents": { "type": "integer" },
+        "description": { "type": "string", "maxLength": 240 },
+        "auditType": { "type": "string", "enum": ["BASIC", "DEEP", "NONE"] },
+        "referenceId": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "type",
+        "creditsDelta",
+        "amountCents",
+        "description",
+        "auditType",
+        "referenceId",
+        "createdAt"
+      ]
+    },
+    "SavedAuditRecord": {
+      "title": "SavedAuditRecord",
+      "description": "Persisted M&A due diligence audit report tied to a user account.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dealName": { "type": "string", "maxLength": 160 },
+        "auditType": { "type": "string", "enum": ["BASIC", "DEEP"] },
+        "creditsCharged": { "type": "integer" },
+        "documentCount": { "type": "integer" },
+        "redFlagCount": { "type": "integer" },
+        "executiveVerdict": { "type": "string", "maxLength": 120 },
+        "totalQuantifiedExposure": { "type": "string", "maxLength": 240 },
+        "report": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "dealName",
+        "auditType",
+        "creditsCharged",
+        "documentCount",
+        "redFlagCount",
+        "executiveVerdict",
+        "totalQuantifiedExposure",
+        "report",
+        "createdAt"
+      ]
+    },
+    "MerchantWalletConfig": {
+      "title": "MerchantWalletConfig",
+      "description": "Publicly readable receiving wallet destination details configured exclusively by the platform owner.",
+      "type": "object",
+      "properties": {
+        "ownerEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "payoutMethodLabel": { "type": "string", "maxLength": 120 },
+        "cryptoWalletAddress": { "type": "string", "maxLength": 128 },
+        "cryptoNetwork": { "type": "string", "maxLength": 64 },
+        "paymentLinkUrl": { "type": "string", "maxLength": 256, "pattern": "^($|https://.+)" },
+        "payoutInstructions": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerEmail",
+        "businessName",
+        "payoutMethodLabel",
+        "cryptoWalletAddress",
+        "cryptoNetwork",
+        "paymentLinkUrl",
+        "payoutInstructions",
+        "updatedAt"
+      ]
+    },
+    "DepositRequest": {
+      "title": "DepositRequest",
+      "description": "Direct wallet payment submission awaiting owner verification and credit issuance.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "itemLabel": { "type": "string", "maxLength": 120 },
+        "amountCents": { "type": "integer" },
+        "creditsRequested": { "type": "integer" },
+        "targetPlan": { "type": "string", "enum": ["NONE", "PRO", "BUSINESS"] },
+        "grantsWhiteLabel": { "type": "boolean" },
+        "paymentReference": { "type": "string", "maxLength": 200 },
+        "senderNote": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "reviewedBy": { "type": "string", "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "userEmail",
+        "sku",
+        "itemLabel",
+        "amountCents",
+        "creditsRequested",
+        "targetPlan",
+        "grantsWhiteLabel",
+        "paymentReference",
+        "senderNote",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MerchantLedgerEntry": {
+      "title": "MerchantLedgerEntry",
+      "description": "Owner-only receiving wallet accounting record of incoming funds and recorded payouts.",
+      "type": "object",
+      "properties": {
+        "direction": { "type": "string", "enum": ["INCOMING", "PAYOUT"] },
+        "source": {
+          "type": "string",
+          "enum": ["STRIPE_CHECKOUT", "DIRECT_WALLET", "BANK_PAYOUT", "CRYPTO_WITHDRAWAL"]
+        },
+        "amountCents": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["USD"] },
+        "sku": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 240 },
+        "payerUid": { "type": "string", "maxLength": 128 },
+        "payerEmail": { "type": "string", "maxLength": 254 },
+        "referenceId": { "type": "string", "maxLength": 160 },
+        "destination": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "direction",
+        "source",
+        "amountCents",
+        "currency",
+        "sku",
+        "description",
+        "payerUid",
+        "payerEmail",
+        "referenceId",
+        "destination",
+        "createdAt"
+      ]
+    },
+    "PaymentReceipt": {
+      "title": "PaymentReceipt",
+      "description": "Immutable idempotency receipt keyed by Stripe Checkout Session ID to prevent duplicate credit fulfillment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stripeSessionId": { "type": "string", "maxLength": 160, "pattern": "^cs_(test|live)_[a-zA-Z0-9_]+$" },
+        "sku": { "type": "string", "maxLength": 64 },
+        "amountCents": { "type": "integer" },
+        "creditsGranted": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "stripeSessionId",
+        "sku",
+        "amountCents",
+        "creditsGranted",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User account profile, subscription tier, credit balance, and professional entitlements."
+    },
+    "/users/{userId}/ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/CreditLedgerEntry" },
+      "description": "Chronological credit wallet transactions per user."
+    },
+    "/users/{userId}/audits/{auditId}": {
+      "schema": { "$ref": "#/entities/SavedAuditRecord" },
+      "description": "Persisted M&A due diligence audit reports per user."
+    },
+    "/walletConfig/{configId}": {
+      "schema": { "$ref": "#/entities/MerchantWalletConfig" },
+      "description": "Owner-managed receiving wallet configuration (document ID: merchant)."
+    },
+    "/depositRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/DepositRequest" },
+      "description": "Direct wallet payment proof submissions pending owner verification."
+    },
+    "/merchantLedger/{entryId}": {
+      "schema": { "$ref": "#/entities/MerchantLedgerEntry" },
+      "description": "Owner-only receiving wallet incoming revenue and payout records."
+    },
+    "/paymentReceipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/PaymentReceipt" },
+      "description": "Immutable idempotency records for fulfilled Stripe Checkout sessions."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Meridian Audit",
+  "description": "Senior M&A due diligence workbench that analyzes deal room documents to flag legal liabilities, missing signatures, and revenue discrepancies between pitch decks and financial statements.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
